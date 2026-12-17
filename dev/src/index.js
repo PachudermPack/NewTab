@@ -1,0 +1,10 @@
+const cfg=loadConfig();
+document.body.style.backgroundImage=`url("${cfg.background}")`;
+const panel=(id,items)=>{items=items.filter(i=>i.url.trim());const el=document.getElementById(id);el.hidden=!items.length;el.innerHTML=items.map(i=>`<a class="link" data-name="${esc(i.name)}" href="${esc(i.url)}"><img src="${esc(i.icon)}" alt="${esc(i.name)}" style="transform:scale(${(i.scale??100)/100})"></a>`).join("")};
+panel("side",cfg.side);
+panel("dock",cfg.dock);
+const el=document.getElementById("clockTime");
+const tick=()=>{const n=new Date();el.textContent=String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")};
+tick();
+setTimeout(()=>{tick();setInterval(tick,6e4)},6e4-Date.now()%6e4);
+addEventListener("pageshow",e=>e.persisted&&location.reload());

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Настройки</title>
+<style>
+html,body{background:#040033;margin:0;padding:0;color:#fff}
+*{box-sizing:border-box}
+body{min-height:100vh;padding:30px;font-family:"JetBrains Mono",Consolas,monospace;font-size:14px}
+.wrap{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.panel{background:rgba(0,0,0,.35);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:20px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:20px;margin:0}
+h2{font-size:16px;margin:0 0 14px}
+a{color:#fff}
+input{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:8px;color:#fff;padding:8px 10px;font:inherit;min-width:0}
+button,.btn{background:rgba(66,23,124,.5);border:1px solid rgba(255,255,255,.15);border-radius:8px;color:#fff;padding:8px 12px;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+button:hover,.btn:hover{background:rgba(66,23,124,.8)}
+button:disabled{opacity:.5;cursor:wait}
+.danger{background:rgba(160,20,60,.5)}
+.bg{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.bg img{width:160px;height:90px;object-fit:cover;border-radius:10px;background:rgba(0,0,0,.3)}
+.bg input{flex:1;min-width:200px}
+.row{display:grid;grid-template-columns:24px 40px 1fr 1.6fr 1.4fr auto;gap:8px;align-items:center;margin-bottom:8px}
+.row img{width:40px;height:40px;object-fit:contain;border-radius:8px;background:rgba(0,0,0,.3)}
+.zoom{position:relative;cursor:zoom-in;opacity:.4;text-align:center;user-select:none}
+.zoom:hover{opacity:1}
+.zoom::after{content:attr(data-pct);position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:6px;white-space:nowrap;background:rgba(0,0,0,.75);padding:3px 7px;border-radius:6px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:1}
+.zoom:hover::after{opacity:1}
+.acts{display:flex;gap:4px}
+.acts button,.acts .btn{padding:6px 9px}
+.foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#status{opacity:.7;margin-left:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><h1>Настройки</h1><a class="btn" href="index.html">← на главную</a></div>
+<div class="panel">
+<h2>Фон</h2>
+<div class="bg">
+<img id="bgPrev" alt="">
+<input id="bgUrl" placeholder="Путь или URL изображения">
+<label class="btn">📁 Выбрать файл<input type="file" id="bgFile" accept="image/*" hidden></label>
+<button id="bgReset">Сбросить фон</button>
+</div>
+</div>
+<div id="lists" style="display:flex;flex-direction:column;gap:20px"></div>
+<div class="panel foot">
+<button id="save">Сохранить</button>
+<button class="danger" id="resetAll">Вернуть всё к умолчанию</button>
+<span id="status"></span>
+</div>
+</div>
+<script src="user-config.js"></script>
+<script>{{defaults}}</script>
+<script>
+let draft=loadConfig();
+let dirty=false;
+const sections={side:"Левая панель",dock:"Док"};
+const $=s=>document.querySelector(s);
+const msg=t=>$("#status").textContent=t;
+const row=(k,it,i)=>`<div class="row" data-k="${k}" data-i="${i}"><span class="zoom" data-pct="${it.scale??100}%">🔍</span><img src="${esc(it.icon)}" alt="" style="transform:scale(${(it.scale??100)/100})"><input data-f="name" value="${esc(it.name)}" placeholder="Название"><input data-f="url" value="${esc(it.url)}" placeholder="https://..."><input data-f="icon" value="${esc(it.icon)}" placeholder="Иконка: путь или URL"><div class="acts"><label class="btn" title="Загрузить иконку">📁<input type="file" accept="image/*" data-file hidden></label><button data-move="-1" title="Выше">↑</button><button data-move="1" title="Ниже">↓</button><button data-del title="Удалить">✕</button></div></div>`;
+const render=()=>{
+$("#bgPrev").src=draft.background;
+$("#bgUrl").value=draft.background.startsWith("data:")?"":draft.background;
+$("#lists").innerHTML=Object.entries(sections).map(([k,t])=>`<div class="panel"><h2>${t}</h2>${draft[k].map((it,i)=>row(k,it,i)).join("")}<button data-add="${k}">+ Добавить</button></div>`).join("");
+};
+const changed=()=>{dirty=true;msg("Есть несохранённые изменения")};
+const edit=()=>{render();changed()};
+const post=async(url,body,raw)=>{
+const r=await fetch(url,raw?{method:"POST",headers:{"Content-Type":raw.type||"application/octet-stream"},body:raw}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+const j=await r.json();
+if(!r.ok)throw new Error(j.error);
+return j;
+};
+const convert=async(f,kind,cb)=>{
+if(!f)return;
+msg("Конвертация в WebP…");
+try{
+const j=await post(`/api/image?kind=${kind}`,null,f);
+cb(j.data);
+msg(`WebP → base64: ${(j.size/1024).toFixed(1)} КБ`);
+}catch(e){msg("Ошибка изображения: "+e.message)}
+};
+document.addEventListener("input",e=>{
+if(e.target.id==="bgUrl"){draft.background=e.target.value.trim()||DEFAULT_CONFIG.background;$("#bgPrev").src=draft.background;return changed()}
+const r=e.target.closest(".row");
+if(!r||!e.target.dataset.f)return;
+const it=draft[r.dataset.k][r.dataset.i];
+it[e.target.dataset.f]=e.target.value;
+if(e.target.dataset.f==="icon")r.querySelector("img").src=e.target.value;
+changed();
+});
+const setVal=(kind,k,i,d)=>{if(kind==="bg")draft.background=d;else draft[k][i].icon=d;edit()};
+const fromUrl=async(u,kind,cb)=>{
+msg("Загрузка и конвертация в WebP…");
+try{
+const j=await post(`/api/fetch?kind=${kind}`,{url:u});
+cb(j.data);
+msg(`WebP → base64: ${(j.size/1024).toFixed(1)} КБ`);
+}catch(e){msg("Ошибка загрузки: "+e.message)}
+};
+document.addEventListener("change",e=>{
+if(e.target.id==="bgFile")return convert(e.target.files[0],"bg",d=>setVal("bg"));
+if(e.target.hasAttribute("data-file")){const r=e.target.closest(".row");return convert(e.target.files[0],"icon",d=>setVal("icon",r.dataset.k,+r.dataset.i,d))}
+});
+document.addEventListener("paste",e=>{
+const t=e.target,r=t.closest(".row"),bg=t.id==="bgUrl",ic=t.dataset.f==="icon";
+if(!bg&&!ic)return;
+const kind=bg?"bg":"icon",set=d=>setVal(kind,r?r.dataset.k:null,r?+r.dataset.i:0,d);
+const f=e.clipboardData.files[0],txt=e.clipboardData.getData("text").trim();
+if(f){e.preventDefault();return convert(f,kind,set)}
+if(/^https?:\/\//i.test(txt)){e.preventDefault();fromUrl(txt,kind,set)}
+});
+const clamp=v=>Math.min(300,Math.max(10,Math.round(v*10)/10));
+document.addEventListener("wheel",e=>{
+const z=e.target.closest(".zoom");
+if(!z)return;
+e.preventDefault();
+const d=e.deltaY||e.deltaX;
+if(!d)return;
+const r=z.closest(".row"),it=draft[r.dataset.k][r.dataset.i];
+const step=e.ctrlKey?0.1:e.shiftKey?5:1;
+it.scale=clamp((it.scale??100)+(d<0?step:-step));
+r.querySelector("img").style.transform=`scale(${it.scale/100})`;
+z.dataset.pct=it.scale+"%";
+changed();
+},{passive:false});
+document.addEventListener("click",e=>{
+const b=e.target.closest("button");
+if(!b)return;
+const r=b.closest(".row");
+if(b.dataset.add){draft[b.dataset.add].push({name:"",url:"https://",icon:""});return edit()}
+if(b.hasAttribute("data-del")){draft[r.dataset.k].splice(+r.dataset.i,1);return edit()}
+if(b.dataset.move){
+const a=draft[r.dataset.k],i=+r.dataset.i,j=i+ +b.dataset.move;
+if(j>=0&&j<a.length){[a[i],a[j]]=[a[j],a[i]];edit()}
+}
+});
+$("#bgReset").onclick=()=>{draft.background=DEFAULT_CONFIG.background;edit()};
+$("#save").onclick=async()=>{
+try{
+await post("/api/config",draft);
+dirty=false;
+msg("Сохранено в user-config.js");
+}catch(e){msg("Ошибка сохранения: "+e.message)}
+};
+$("#resetAll").onclick=async()=>{
+if(!confirm("Вернуть всё к умолчанию? Сохранённые настройки будут сброшены."))return;
+try{
+await post("/api/reset",{});
+draft=getDefaults();dirty=false;render();
+msg("Сброшено к умолчанию");
+}catch(e){msg("Ошибка сброса: "+e.message)}
+};
+addEventListener("beforeunload",e=>{if(dirty)e.preventDefault()});
+render();
+</script>
+</body>
+</html>
